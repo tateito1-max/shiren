@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>解体ダンジョン 〜喰らって潜れ〜</title>
+<style>
+:root{
+  --bg:#0b0b12; --panel:#16161f; --border:#33334a; --text:#e8e8f0;
+  --dim:#9a9ab0; --hp:#e5484d; --hpbg:#3a1518; --full:#e8a33d; --fullbg:#3a2c12;
+  --good:#4cc38a; --bad:#ff6369; --warn:#f0b429; --info:#c8c8d8; --sel:#2b2b45;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;display:flex;justify-content:center;padding:10px}
+#wrap{width:968px;max-width:100%}
+h1{font-size:16px;letter-spacing:2px;color:var(--full);padding:4px 2px;display:flex;justify-content:space-between;align-items:baseline}
+h1 small{color:var(--dim);font-size:11px;font-weight:normal;letter-spacing:0}
+#status{background:var(--panel);border:1px solid var(--border);border-radius:6px 6px 0 0;padding:6px 10px;font-size:13px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#status b{color:var(--full)}
+.bar{display:inline-block;width:110px;height:10px;background:var(--hpbg);border-radius:5px;overflow:hidden;vertical-align:middle}
+.bar>i{display:block;height:100%;background:var(--hp);transition:width .15s}
+#fullbar{background:var(--fullbg)}
+#fullbar>i{background:var(--full)}
+#buffs{color:var(--good);font-size:12px}
+#main{position:relative;font-size:0;border:1px solid var(--border);border-top:none}
+canvas{background:#000;width:100%;height:auto;image-rendering:pixelated}
+#log{background:var(--panel);border:1px solid var(--border);border-top:none;border-radius:0 0 6px 6px;padding:6px 10px;height:96px;overflow:hidden;font-size:13px;line-height:1.45;display:flex;flex-direction:column;justify-content:flex-end}
+#log .m-bad{color:var(--bad)} #log .m-good{color:var(--good)} #log .m-warn{color:var(--warn)} #log .m-info{color:var(--info)} #log .m-dim{color:var(--dim)}
+#keys{color:var(--dim);font-size:11px;padding:4px 2px;text-align:center}
+.overlay{position:absolute;inset:0;background:rgba(5,5,10,.72);display:flex;align-items:center;justify-content:center;font-size:14px}
+.hidden{display:none !important}
+.panelbox{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 18px;min-width:340px;max-width:520px;max-height:90%;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.panelbox h3{color:var(--full);font-size:14px;margin-bottom:8px}
+.panelbox ul{list-style:none}
+.panelbox li{padding:3px 8px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panelbox li.sel{background:var(--sel);outline:1px solid var(--border)}
+.panelbox .hint{margin-top:10px;color:var(--dim);font-size:11px}
+.panelbox .desc{margin-top:8px;color:var(--info);font-size:12px;min-height:2.6em}
+#actmenu{position:absolute;background:var(--panel);border:1px solid var(--full);border-radius:6px;padding:8px 10px;font-size:13px}
+#actmenu li{padding:2px 14px;border-radius:4px}
+#actmenu li.sel{background:var(--sel)}
+#bigmsg .panelbox{text-align:center}
+#bigmsg h2{font-size:22px;margin-bottom:10px}
+#bigmsg .win{color:var(--full)} #bigmsg .lose{color:var(--bad)}
+#bigmsg p{margin:4px 0;color:var(--info)}
+.help2{columns:2;column-gap:24px;font-size:12.5px;line-height:1.7}
+.help2 b{color:var(--full)}
+kbd{background:#26263a;border:1px solid var(--border);border-radius:3px;padding:0 5px;font-size:11px;font-family:monospace}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>🍖 解体ダンジョン <small>〜倒した敵を喰らって潜れ〜　[?]で遊び方</small></h1>
+  <div id="status"></div>
+  <div id="main">
+    <canvas id="cv" width="960" height="576"></canvas>
+    <div id="inv" class="overlay hidden"></div>
+    <div id="help" class="overlay hidden"></div>
+    <div id="bigmsg" class="overlay hidden"></div>
+    <div id="start" class="overlay"><div class="panelbox" style="text-align:center">
+      <h3>🍖 解体ダンジョン 〜喰らって潜れ〜</h3>
+      <p style="font-size:13px;line-height:1.8;color:var(--info)">
+        地下15階に眠る秘宝「黄金のシシ肉」を持ち帰れ!<br>
+        このダンジョンに食糧はほとんど落ちていない。<br>
+        <b style="color:var(--full)">倒した敵の死骸を解体して肉にするのだ。</b><br><br>
+        クリック または 何かキーを押してスタート
+      </p>
+    </div></div>
+  </div>
+  <div id="log"></div>
+  <div id="keys">移動:<kbd>←↑↓→</kbd>/<kbd>hjkl</kbd> 斜め:<kbd>yubn</kbd> 待機:<kbd>.</kbd>/<kbd>Space</kbd> 持ち物:<kbd>i</kbd> 拾う:<kbd>g</kbd> 階段:<kbd>Enter</kbd> 遊び方:<kbd>?</kbd></div>
+</div>
+<script>
+'use strict';
+//==================== 定数・ユーティリティ ====================
+const W=40, H=24, TILE=24;
+const T={WALL:0, FLOOR:1, CORR:2, STAIRS:3};
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const choice=a=>a[ri(0,a.length-1)];
+const chance=p=>Math.random()<p;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+
+//==================== データ定義 ====================
+const ENEMY_DEFS={
+  slime : {name:'スライム',      icon:'🟢', hp:8,  atk:3,  def:1,  exp:3,  minF:1,  maxF:4},
+  rat   : {name:'おおネズミ',    icon:'🐀', hp:10, atk:4,  def:1,  exp:4,  minF:1,  maxF:5},
+  bat   : {name:'ちどりバット',  icon:'🦇', hp:12, atk:6,  def:2,  exp:7,  minF:2,  maxF:6,  erratic:true},
+  goblin: {name:'ゴブリン',      icon:'👺', hp:18, atk:9,  def:3,  exp:12, minF:3,  maxF:8},
+  snake : {name:'どくヘビ',      icon:'🐍', hp:22, atk:11, def:3,  exp:20, minF:5,  maxF:10, poison:true},
+  orc   : {name:'オークウォリア',icon:'🐗', hp:32, atk:15, def:5,  exp:35, minF:7,  maxF:12},
+  golem : {name:'いわゴーレム',  icon:'🗿', hp:48, atk:18, def:8,  exp:60, minF:9,  maxF:14},
+  dragon: {name:'ドラゴン',      icon:'🐉', hp:75, atk:26, def:10, exp:120,minF:12, maxF:15},
+};
+// 肉の定義: fill=満腹度回復, fx=食べた時の追加効果
+const MEAT_DEFS={
+  slime   :{name:'スライムの肉',   fill:10, desc:'プルプルして傷にしみる。HPが15回復する'},
+  rat     :{name:'ネズミの肉',     fill:25, desc:'意外とクセがない定番の味'},
+  bat     :{name:'バットの肉',     fill:15, desc:'食べると身のこなしが軽くなる(回避UP 25ターン)'},
+  goblin  :{name:'ゴブリンの肉',   fill:30, desc:'筋張っているが食べごたえがある'},
+  snake   :{name:'ヘビの肉',       fill:20, desc:'滋養の塊。毒を消してくれる'},
+  orc     :{name:'オークの肉',     fill:40, desc:'猛る血の味。力が湧き上がる(攻撃UP 25ターン)'},
+  golem   :{name:'ゴーレムの肉',   fill:35, desc:'岩のように硬いが体が頑丈になる(防御UP 25ターン)'},
+  dragon  :{name:'ドラゴンの肉',   fill:50, desc:'最高級の霜降り。HP全快&攻防UP 40ターン'},
+  rotten  :{name:'腐った肉',       fill:20, desc:'ひどい臭いだ。食べたら腹をこわしそう…'},
+  crumbled:{name:'くずれた肉',     fill:5,  desc:'解体に失敗してほとんど食べる所がない'},
+};
+// 落ちているアイテムの抽選テーブル(食糧はわざと少ない)
+const LOOT=[
+  {w:26, minF:1, make:()=>({kind:'herb',    name:'薬草'})},
+  {w:8,  minF:1, make:()=>({kind:'antidote',name:'毒消し草'})},
+  {w:7,  minF:1, make:()=>({kind:'bread',   name:'パン'})},
+  {w:3,  minF:1, make:()=>({kind:'bigbread',name:'大きなパン'})},
+  {w:6,  minF:1, make:()=>({kind:'knife',   name:'解体包丁'})},
+  {w:5,  minF:1, make:()=>({kind:'seed',    name:'ちからの種'})},
+  {w:8,  minF:1, make:()=>({kind:'weapon',  name:'こん棒',        pow:3})},
+  {w:4,  minF:4, make:()=>({kind:'weapon',  name:'鉄の剣',        pow:7})},
+  {w:2,  minF:9, make:()=>({kind:'weapon',  name:'ドラゴンキラー',pow:12})},
+  {w:8,  minF:1, make:()=>({kind:'shield',  name:'木の盾',        pow:2})},
+  {w:4,  minF:4, make:()=>({kind:'shield',  name:'鉄の盾',        pow:5})},
+  {w:2,  minF:9, make:()=>({kind:'shield',  name:'竜の盾',        pow:9})},
+];
+const ICONS={herb:'🌿',antidote:'🌱',bread:'🍞',bigbread:'🥖',knife:'🔪',seed:'🌰',weapon:'🗡️',shield:'🛡️',meat:'🍖',corpse:'💀'};
+const GOAL_FLOOR=15, INV_MAX=16, FRESH_START=60;
+
+//==================== ゲーム状態 ====================
+let G=null;
+let ui={mode:'start', invIdx:0, actIdx:0, actions:[]};
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+
+function newGame(){
+  G={
+    floor:1, turn:0, msgs:[], over:false, won:false, spawnTimer:0,
+    map:null, rooms:[], items:[], enemies:[],
+    p:{ x:0,y:0, lv:1, exp:0, hp:20, maxHp:20, full:100, fullTick:0,
+        weapon:null, shield:null, inv:[], poison:0, evade:0, atkBufT:0, defBufT:0 },
+  };
+  G.p.inv.push({kind:'knife',name:'解体包丁'});
+  G.p.inv.push({kind:'herb',name:'薬草'});
+  G.p.inv.push({kind:'bread',name:'パン'});
+  genFloor();
+  msg('肉食ダンジョンへようこそ!地下15階の秘宝「黄金のシシ肉」を目指せ!','m-warn');
+  msg('敵を倒すと死骸💀が残る。[i]持ち物から解体すれば貴重な食糧になるぞ。','m-info');
+  render(); updateStatus();
+}
+
+//==================== ダンジョン生成 ====================
+function idx(x,y){return y*W+x;}
+function tileAt(x,y){return (x<0||y<0||x>=W||y>=H)?T.WALL:G.map[idx(x,y)];}
+function passable(x,y){return tileAt(x,y)!==T.WALL;}
+
+function genFloor(){
+  for(let tries=0;tries<80;tries++){ if(tryGenMap()) break; }
+  G.items=[]; G.enemies=[]; G.spawnTimer=0;
+  // 階段
+  const sr=choice(G.rooms);
+  const sx=ri(sr.x,sr.x+sr.w-1), sy=ri(sr.y,sr.y+sr.h-1);
+  G.map[idx(sx,sy)]=T.STAIRS;
+  // プレイヤー配置(階段と別の部屋を優先)
+  let pr=choice(G.rooms.filter(r=>r!==sr)); if(!pr) pr=sr;
+  for(;;){ const x=ri(pr.x,pr.x+pr.w-1), y=ri(pr.y,pr.y+pr.h-1);
+    if(!(x===sx&&y===sy)){ G.p.x=x; G.p.y=y; break; } }
+  G.explored=new Uint8Array(W*H);
+  // アイテム・敵
+  const nItems=ri(4,6);
+  for(let i=0;i<nItems;i++){ const pos=freeItemSpot(); if(pos) G.items.push({x:pos[0],y:pos[1],item:rollLoot()}); }
+  const nEn=ri(5,7)+Math.floor(G.floor/5);
+  for(let i=0;i<nEn;i++) spawnEnemy(true);
+}
+function tryGenMap(){
+  const map=new Uint8Array(W*H); const rooms=[];
+  const GX=3,GY=3, sw=Math.floor(W/GX), sh=Math.floor(H/GY);
+  const nodes=[];
+  for(let gy=0;gy<GY;gy++)for(let gx=0;gx<GX;gx++){
+    const x0=gx*sw, y0=gy*sh;
+    if(chance(0.82)){
+      const w=ri(5,sw-2), h=ri(4,sh-2);
+      const x=x0+ri(1,sw-w-1), y=y0+ri(1,sh-h-1);
+      for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++) map[idx(xx,yy)]=T.FLOOR;
+      const room={x,y,w,h};
+      rooms.push(room);
+      nodes.push({gx,gy,room,cx:x+(w>>1),cy:y+(h>>1)});
+    }else{
+      const cx=x0+ri(2,sw-2), cy=y0+ri(2,sh-2);
+      map[idx(cx,cy)]=T.CORR;
+      nodes.push({gx,gy,room:null,cx,cy});
+    }
+  }
+  if(rooms.length<3) return false;
+  // 隣接セクター間の辺 → 全域木 + 追加辺
+  const edges=[];
+  for(const a of nodes)for(const b of nodes){
+    if((b.gx===a.gx+1&&b.gy===a.gy)||(b.gy===a.gy+1&&b.gx===a.gx)) edges.push([a,b]);
+  }
+  edges.sort(()=>Math.random()-0.5);
+  const parent=new Map(); nodes.forEach(n=>parent.set(n,n));
+  const find=n=>{while(parent.get(n)!==n)n=parent.get(n);return n;};
+  const picked=[];
+  for(const [a,b] of edges){ const ra=find(a),rb=find(b);
+    if(ra!==rb){parent.set(ra,rb);picked.push([a,b]);}
+    else if(chance(0.3)) picked.push([a,b]);
+  }
+  for(const [a,b] of picked) carveCorridor(map,a,b);
+  // 連結チェック
+  const total=map.reduce((s,t)=>s+(t!==T.WALL?1:0),0);
+  const seen=new Uint8Array(W*H); const q=[[rooms[0].x,rooms[0].y]]; seen[idx(rooms[0].x,rooms[0].y)]=1; let cnt=1;
+  while(q.length){ const [x,y]=q.pop();
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=x+dx,ny=y+dy;
+      if(nx>=0&&ny>=0&&nx<W&&ny<H&&!seen[idx(nx,ny)]&&map[idx(nx,ny)]!==T.WALL){seen[idx(nx,ny)]=1;cnt++;q.push([nx,ny]);}
+    }
+  }
+  if(cnt!==total) return false;
+  G.map=map; G.rooms=rooms; return true;
+}
+function carveCorridor(map,a,b){
+  let x=a.cx, y=a.cy;
+  const dig=(xx,yy)=>{ if(map[idx(xx,yy)]===T.WALL) map[idx(xx,yy)]=T.CORR; };
+  if(chance(0.5)){
+    while(x!==b.cx){ x+=Math.sign(b.cx-x); dig(x,y); }
+    while(y!==b.cy){ y+=Math.sign(b.cy-y); dig(x,y); }
+  }else{
+    while(y!==b.cy){ y+=Math.sign(b.cy-y); dig(x,y); }
+    while(x!==b.cx){ x+=Math.sign(b.cx-x); dig(x,y); }
+  }
+}
+function freeItemSpot(){
+  for(let t=0;t<60;t++){
+    const r=choice(G.rooms); const x=ri(r.x,r.x+r.w-1), y=ri(r.y,r.y+r.h-1);
+    if(tileAt(x,y)===T.FLOOR && !itemAt(x,y) && !(x===G.p.x&&y===G.p.y)) return [x,y];
+  }
+  return null;
+}
+function rollLoot(){
+  const pool=LOOT.filter(l=>G.floor>=l.minF);
+  const sum=pool.reduce((s,l)=>s+l.w,0); let r=Math.random()*sum;
+  for(const l of pool){ if((r-=l.w)<0) return l.make(); }
+  return pool[0].make();
+}
+function spawnEnemy(awayFromPlayer){
+  const pool=Object.entries(ENEMY_DEFS).filter(([,d])=>G.floor>=d.minF&&G.floor<=d.maxF);
+  if(!pool.length) return;
+  const [id,d]=choice(pool);
+  for(let t=0;t<80;t++){
+    const r=choice(G.rooms); const x=ri(r.x,r.x+r.w-1), y=ri(r.y,r.y+r.h-1);
+    if(tileAt(x,y)===T.WALL) continue;
+    if(x===G.p.x&&y===G.p.y) continue;
+    if(enemyAt(x,y)) continue;
+    if(awayFromPlayer && Math.abs(x-G.p.x)+Math.abs(y-G.p.y)<10) continue;
+    G.enemies.push({id, x, y, hp:d.hp, wdir:choice(DIRS8)});
+    return;
+  }
+}
+function enemyAt(x,y){return G.enemies.find(e=>e.x===x&&e.y===y);}
+function itemAt(x,y){return G.items.find(i=>i.x===x&&i.y===y);}
+
+//==================== ステータス計算 ====================
+function pAtk(){const p=G.p;return 5+p.lv*2+(p.weapon?p.weapon.pow:0)+(p.atkBufT>0?5:0);}
+function pDef(){const p=G.p;return (p.shield?p.shield.pow:0)+(p.defBufT>0?5:0);}
+function expNeed(lv){return 6*lv*lv;}
+function gainExp(n){
+  const p=G.p; p.exp+=n;
+  while(p.exp>=expNeed(p.lv)){
+    p.lv++; p.maxHp+=5; p.hp=Math.min(p.maxHp,p.hp+5);
+    msg(`レベルが ${p.lv} に上がった!最大HPが増えた!`,'m-good');
+  }
+}
+function heal(n){G.p.hp=clamp(G.p.hp+n,0,G.p.maxHp);}
+function feed(n){
+  const before=G.p.full;
+  G.p.full=clamp(G.p.full+n,0,100);
+  if(G.p.full>=100&&before<100) msg('おなかがいっぱいだ!','m-good');
+}
+
+//==================== メッセージ・表示 ====================
+function msg(text,cls){
+  G.msgs.push({text,cls:cls||'m-info'});
+  if(G.msgs.length>60) G.msgs.shift();
+  const el=document.getElementById('log');
+  el.innerHTML=G.msgs.slice(-6).map(m=>`<div class="${m.cls}">${m.text}</div>`).join('');
+}
+function updateStatus(){
+  const p=G.p;
+  const buffs=[];
+  if(p.poison>0)buffs.push('☠毒');
+  if(p.evade>0)buffs.push('💨回避UP');
+  if(p.atkBufT>0)buffs.push('⚔攻UP');
+  if(p.defBufT>0)buffs.push('🛡防UP');
+  document.getElementById('status').innerHTML=
+    `<span><b>B${G.floor}F</b></span>`+
+    `<span>Lv <b>${p.lv}</b></span>`+
+    `<span>HP ${p.hp}/${p.maxHp} <span class="bar"><i style="width:${100*p.hp/p.maxHp}%"></i></span></span>`+
+    `<span>満腹度 ${p.full}% <span class="bar" id="fullbar"><i style="width:${p.full}%"></i></span></span>`+
+    `<span>攻 <b>${pAtk()}</b> 防 <b>${pDef()}</b></span>`+
+    `<span>持ち物 ${p.inv.length}/${INV_MAX}</span>`+
+    `<span class="m-dim">${G.turn}ターン</span>`+
+    `<span id="buffs">${buffs.join(' ')}</span>`;
+}
+
+function computeVis(){
+  const vis=new Uint8Array(W*H);
+  const p=G.p;
+  const room=G.rooms.find(r=>p.x>=r.x&&p.x<r.x+r.w&&p.y>=r.y&&p.y<r.y+r.h);
+  if(room){
+    for(let y=room.y-1;y<=room.y+room.h;y++)for(let x=room.x-1;x<=room.x+room.w;x++)
+      if(x>=0&&y>=0&&x<W&&y<H) vis[idx(x,y)]=1;
+  }
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const x=p.x+dx,y=p.y+dy;
+    if(x>=0&&y>=0&&x<W&&y<H) vis[idx(x,y)]=1;
+  }
+  for(let i=0;i<vis.length;i++) if(vis[i]) G.explored[i]=1;
+  return vis;
+}
+function render(){
+  const vis=computeVis();
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=idx(x,y);
+    if(!G.explored[i]) continue;
+    const t=G.map[i], lit=vis[i];
+    const px=x*TILE, py=y*TILE;
+    if(t===T.WALL){ ctx.fillStyle=lit?'#1b1b28':'#111119'; ctx.fillRect(px,py,TILE,TILE); continue; }
+    ctx.fillStyle = t===T.CORR ? (lit?'#2e2e40':'#1c1c28') : (lit?'#3a3a58':'#222234');
+    ctx.fillRect(px+1,py+1,TILE-2,TILE-2);
+    if(t===T.STAIRS){ ctx.fillStyle=lit?'#5fd4f0':'#31606e'; ctx.font='bold 16px monospace'; ctx.fillText('▼',px+TILE/2,py+TILE/2+1); }
+  }
+  ctx.font='16px "Segoe UI Emoji","Noto Color Emoji",serif';
+  for(const it of G.items){
+    if(!vis[idx(it.x,it.y)]) continue;
+    ctx.fillText(iconOf(it.item), it.x*TILE+TILE/2, it.y*TILE+TILE/2+1);
+  }
+  ctx.font='18px "Segoe UI Emoji","Noto Color Emoji",serif';
+  for(const e of G.enemies){
+    if(!vis[idx(e.x,e.y)]) continue;
+    ctx.fillText(ENEMY_DEFS[e.id].icon, e.x*TILE+TILE/2, e.y*TILE+TILE/2+1);
+  }
+  ctx.font='bold 19px monospace'; ctx.fillStyle='#ffd24d';
+  ctx.fillText('@', G.p.x*TILE+TILE/2, G.p.y*TILE+TILE/2+1);
+}
+function iconOf(item){
+  if(item.kind==='meat') return '🍖';
+  if(item.kind==='corpse') return '💀';
+  return ICONS[item.kind]||'❓';
+}
+function nameOf(item){
+  if(item.kind==='meat') return MEAT_DEFS[item.meat].name;
+  if(item.kind==='corpse'){
+    const n=ENEMY_DEFS[item.enemy].name;
+    return item.fresh>0 ? `${n}の死骸(鮮度${item.fresh})` : `${n}の死骸(腐敗)`;
+  }
+  if(item.kind==='weapon'||item.kind==='shield') return `${item.name}+${item.pow}`;
+  return item.name;
+}
+function descOf(item){
+  switch(item.kind){
+    case 'herb': return 'HPが30回復する薬草。';
+    case 'antidote': return '体の毒を消す薬草。';
+    case 'bread': return '満腹度が50%回復する。';
+    case 'bigbread': return '満腹度が100%回復する。貴重品!';
+    case 'knife': return '持っていると解体の成功率と収量が上がる(肉2つ)。装備も可能(攻+2)。';
+    case 'seed': return '食べるとレベルが1上がる。満腹度も5%回復。';
+    case 'weapon': return `装備すると攻撃力+${item.pow}。`;
+    case 'shield': return `装備すると防御力+${item.pow}。`;
+    case 'meat': return MEAT_DEFS[item.meat].desc+`(満腹度+${MEAT_DEFS[item.meat].fill}%)`;
+    case 'corpse': return item.fresh>0
+      ? '解体すれば食糧になる。鮮度が0になると腐ってしまうぞ。'
+      : '腐ってしまった…解体しても腐った肉しか取れない。';
+  }
+  return '';
+}
+
+//==================== プレイヤー行動 ====================
+function tryMove(dx,dy){
+  const p=G.p, nx=p.x+dx, ny=p.y+dy;
+  const en=enemyAt(nx,ny);
+  if(en){ attackEnemy(en); endTurn(); return; }
+  if(!passable(nx,ny)) return;
+  if(dx!==0&&dy!==0 && (!passable(p.x+dx,p.y)||!passable(p.x,p.y+dy))) return; // 斜めは角抜け禁止
+  p.x=nx; p.y=ny;
+  const gi=itemAt(nx,ny);
+  if(gi) pickupGround(gi);
+  if(tileAt(nx,ny)===T.STAIRS) msg('階段だ。[Enter]で降りる。','m-warn');
+  endTurn();
+}
+function pickupGround(gi){
+  if(G.p.inv.length>=INV_MAX){ msg(`持ち物がいっぱいで ${nameOf(gi.item)} を拾えない!`,'m-warn'); return; }
+  G.p.inv.push(gi.item);
+  G.items.splice(G.items.indexOf(gi),1);
+  msg(`${nameOf(gi.item)} を拾った。`);
+}
+function attackEnemy(e){
+  const d=ENEMY_DEFS[e.id];
+  if(chance(0.08)){ msg(`${d.name}に攻撃をかわされた!`,'m-dim'); return; }
+  const dmg=Math.max(1, pAtk()-d.def+ri(-1,2));
+  e.hp-=dmg;
+  if(e.hp<=0){
+    msg(`${d.name}に${dmg}のダメージ。${d.name}を倒した!`,'m-good');
+    G.enemies.splice(G.enemies.indexOf(e),1);
+    if(!itemAt(e.x,e.y)){
+      G.items.push({x:e.x,y:e.y,item:{kind:'corpse',enemy:e.id,fresh:FRESH_START}});
+      msg(`${d.name}の死骸💀が残った。`,'m-info');
+    }
+    gainExp(d.exp);
+  }else{
+    msg(`${d.name}に${dmg}のダメージ!`);
+  }
+}
+function descend(){
+  if(tileAt(G.p.x,G.p.y)!==T.STAIRS){ msg('ここに階段はない。','m-dim'); return; }
+  G.floor++;
+  if(G.floor>GOAL_FLOOR){ winGame(); return; }
+  genFloor();
+  msg(`地下${G.floor}階に降りた。`,'m-warn');
+  if(G.floor===GOAL_FLOOR) msg('この階のどこかに秘宝「黄金のシシ肉」への階段がある!','m-warn');
+  render(); updateStatus();
+}
+
+//==================== 敵の行動 ====================
+function enemiesAct(){
+  const p=G.p;
+  for(const e of [...G.enemies]){
+    const d=ENEMY_DEFS[e.id];
+    const dx=p.x-e.x, dy=p.y-e.y;
+    const cheb=Math.max(Math.abs(dx),Math.abs(dy));
+    if(cheb<=1 && (dx===0||dy===0||(passable(e.x+Math.sign(dx),e.y)&&passable(e.x,e.y+Math.sign(dy))))){
+      enemyAttack(e,d); continue;
+    }
+    if(d.erratic && chance(0.4)){ wander(e); continue; }
+    if(cheb<=10 && sameRoomOrNear(e,p)){
+      chase(e,p);
+    }else{
+      wander(e);
+    }
+  }
+}
+function sameRoomOrNear(e,p){
+  const room=G.rooms.find(r=>p.x>=r.x-1&&p.x<=r.x+r.w&&p.y>=r.y-1&&p.y<=r.y+r.h);
+  if(room && e.x>=room.x-1&&e.x<=room.x+room.w&&e.y>=room.y-1&&e.y<=room.y+room.h) return true;
+  return Math.abs(e.x-p.x)+Math.abs(e.y-p.y)<=6;
+}
+function stepOk(e,nx,ny){
+  if(!passable(nx,ny)) return false;
+  if(enemyAt(nx,ny)) return false;
+  if(nx===G.p.x&&ny===G.p.y) return false;
+  const dx=nx-e.x, dy=ny-e.y;
+  if(dx!==0&&dy!==0 && (!passable(e.x+dx,e.y)||!passable(e.x,e.y+dy))) return false;
+  return true;
+}
+function chase(e,p){
+  const opts=DIRS8.map(([dx,dy])=>[e.x+dx,e.y+dy])
+    .filter(([nx,ny])=>stepOk(e,nx,ny))
+    .sort((a,b)=>dist2(a,p)-dist2(b,p));
+  if(opts.length && dist2(opts[0],p)<dist2([e.x,e.y],p)){ e.x=opts[0][0]; e.y=opts[0][1]; }
+}
+function dist2(a,p){const dx=a[0]-p.x,dy=a[1]-p.y;return dx*dx+dy*dy;}
+function wander(e){
+  let [dx,dy]=e.wdir;
+  if(!stepOk(e,e.x+dx,e.y+dy) || chance(0.15)){
+    const opts=DIRS8.filter(([ax,ay])=>stepOk(e,e.x+ax,e.y+ay));
+    if(!opts.length) return;
+    [dx,dy]=choice(opts); e.wdir=[dx,dy];
+  }
+  e.x+=dx; e.y+=dy;
+}
+function enemyAttack(e,d){
+  const p=G.p;
+  const missP=0.1+(p.evade>0?0.4:0);
+  if(chance(missP)){ msg(`${d.name}の攻撃をかわした!`,'m-dim'); return; }
+  const dmg=Math.max(1, d.atk-pDef()+ri(-1,1));
+  p.hp-=dmg;
+  msg(`${d.name}の攻撃!${dmg}のダメージを受けた。`,'m-bad');
+  if(d.poison && chance(0.3) && p.poison<=0){ p.poison=20; msg('毒をうけた!☠ しばらくHPが削られる…','m-bad'); }
+  if(p.hp<=0) gameOver(`${d.name}にやられた…`);
+}
+
+//==================== ターン経過 ====================
+function endTurn(){
+  if(G.over) return;
+  enemiesAct();
+  if(G.over){ render(); updateStatus(); return; }
+  G.turn++;
+  const p=G.p;
+  // 満腹度
+  if(G.turn%3===0 && p.full>0){
+    p.full--;
+    if(p.full===30) msg('おなかが減ってきた…','m-warn');
+    if(p.full===10) msg('空腹で目が回ってきた!早く何か食べないと!','m-warn');
+    if(p.full===0)  msg('だめだ!腹ペコで力が出ない!HPが減っていく!','m-bad');
+  }
+  if(p.full<=0){ p.hp--; if(p.hp<=0){ gameOver('空腹で行き倒れた…'); render(); updateStatus(); return; } }
+  // 毒
+  if(p.poison>0){
+    p.poison--;
+    if(G.turn%2===0){ p.hp--; if(p.hp<=0){ gameOver('毒に倒れた…'); render(); updateStatus(); return; } }
+    if(p.poison===0) msg('毒が抜けたようだ。','m-good');
+  }
+  // 自然回復(空腹・毒の間は回復しない)
+  if(p.full>0 && p.poison<=0 && p.hp<p.maxHp && G.turn%3===1) p.hp++;
+  // バフ減衰
+  if(p.evade>0)p.evade--;
+  if(p.atkBufT>0){p.atkBufT--;if(p.atkBufT===0)msg('腕の高ぶりがおさまった。','m-dim');}
+  if(p.defBufT>0){p.defBufT--;if(p.defBufT===0)msg('体の硬さが元に戻った。','m-dim');}
+  // 死骸の鮮度(床・持ち物とも)
+  const decay=it=>{
+    if(it.kind==='corpse'&&it.fresh>0){
+      it.fresh--;
+      if(it.fresh===0) msg(`${ENEMY_DEFS[it.enemy].name}の死骸が腐ってしまった…`,'m-warn');
+    }
+  };
+  for(const gi of G.items) decay(gi.item);
+  for(const it of p.inv) decay(it);
+  // 敵の追加湧き
+  if(++G.spawnTimer>=35){ G.spawnTimer=0; if(G.enemies.length<12) spawnEnemy(true); }
+  render(); updateStatus();
+}
+
+//==================== アイテム使用 ====================
+function actionsFor(item){
+  const a=[];
+  switch(item.kind){
+    case 'herb': case 'antidote': a.push('飲む'); break;
+    case 'bread': case 'bigbread': case 'meat': case 'seed': a.push('食べる'); break;
+    case 'knife': case 'weapon': case 'shield':
+      a.push(isEquipped(item)?'はずす':'装備する'); break;
+    case 'corpse': a.push('解体する'); break;
+  }
+  a.push('置く');
+  return a;
+}
+function isEquipped(item){return G.p.weapon===item||G.p.shield===item;}
+function doAction(item,act){
+  const p=G.p; const i=p.inv.indexOf(item);
+  const consume=()=>p.inv.splice(p.inv.indexOf(item),1);
+  switch(act){
+    case '飲む':
+      consume();
+      if(item.kind==='herb'){ heal(30); msg('薬草を飲んだ。HPが回復した。','m-good'); }
+      else { if(p.poison>0){p.poison=0;msg('毒消し草を飲んだ。毒が消えた!','m-good');} else msg('毒消し草を飲んだ。特に変化はない。','m-dim'); }
+      break;
+    case '食べる': eatItem(item,consume); break;
+    case '装備する':
+      if(item.kind==='shield'){ p.shield=item; msg(`${nameOf(item)} を装備した。`,'m-good'); }
+      else { p.weapon=item; msg(`${nameOf(item)} を装備した。`,'m-good'); }
+      if(item.kind==='knife'&&!item.pow){item.pow=2;}
+      break;
+    case 'はずす':
+      if(p.weapon===item)p.weapon=null; if(p.shield===item)p.shield=null;
+      msg(`${nameOf(item)} をはずした。`);
+      break;
+    case '解体する': dismantle(item); break;
+    case '置く': {
+      if(itemAt(p.x,p.y)){ msg('ここには置けない。','m-warn'); return false; }
+      consume();
+      if(p.weapon===item)p.weapon=null; if(p.shield===item)p.shield=null;
+      G.items.push({x:p.x,y:p.y,item});
+      msg(`${nameOf(item)} を足元に置いた。`);
+      break;
+    }
+  }
+  return true;
+}
+function eatItem(item,consume){
+  const p=G.p;
+  consume();
+  switch(item.kind){
+    case 'bread': feed(50); msg('パンを食べた。満腹度が回復した。','m-good'); break;
+    case 'bigbread': feed(100); msg('大きなパンを食べた。おなかいっぱいだ!','m-good'); break;
+    case 'seed': feed(5); gainExp(expNeed(p.lv)-p.exp); msg('ちからの種を食べた。力がみなぎる!','m-good'); break;
+    case 'meat': eatMeat(item.meat); break;
+  }
+}
+function eatMeat(id){
+  const m=MEAT_DEFS[id]; const p=G.p;
+  feed(m.fill);
+  msg(`${m.name}を食べた。`,'m-good');
+  switch(id){
+    case 'slime': heal(15); msg('プルプルが傷にしみる…HPが回復した!','m-good'); break;
+    case 'bat': p.evade=25; msg('身のこなしが軽くなった!(回避UP)','m-good'); break;
+    case 'snake': if(p.poison>0){p.poison=0;msg('体の毒が消えた!','m-good');} break;
+    case 'orc': p.atkBufT=25; msg('猛る血の味!力が湧き上がる!(攻撃UP)','m-good'); break;
+    case 'golem': p.defBufT=25; msg('体が岩のように頑丈になった!(防御UP)','m-good'); break;
+    case 'dragon': heal(999); p.atkBufT=40; p.defBufT=40; msg('最高級の味!全身に力がみなぎる!(HP全快・攻防UP)','m-good'); break;
+    case 'rotten':
+      if(chance(0.6)){ p.hp=Math.max(1,p.hp-8); p.poison=15; msg('うぐぐ…!腹をこわして毒状態になった!','m-bad'); }
+      else msg('…なんとか大丈夫だったようだ。','m-dim');
+      break;
+  }
+}
+function hasKnife(){return G.p.inv.some(i=>i.kind==='knife');}
+function dismantle(item){
+  const p=G.p;
+  const en=ENEMY_DEFS[item.enemy];
+  p.inv.splice(p.inv.indexOf(item),1);
+  if(item.fresh<=0){
+    p.inv.push({kind:'meat',meat:'rotten'});
+    msg(`${en.name}の死骸を解体したが、腐った肉しか取れなかった…`,'m-warn');
+    return;
+  }
+  const meat=item.enemy;
+  if(hasKnife()){
+    p.inv.push({kind:'meat',meat});
+    const second={kind:'meat',meat};
+    if(p.inv.length<INV_MAX) p.inv.push(second);
+    else if(!itemAt(p.x,p.y)) { G.items.push({x:p.x,y:p.y,item:second}); msg('持ちきれない分は足元に置いた。','m-dim'); }
+    msg(`🔪解体包丁で${en.name}の死骸を手早く解体!${MEAT_DEFS[meat].name}×2を手に入れた!`,'m-good');
+  }else{
+    if(chance(0.6)){
+      p.inv.push({kind:'meat',meat});
+      msg(`素手でなんとか解体した。${MEAT_DEFS[meat].name}を手に入れた。`,'m-good');
+    }else{
+      p.inv.push({kind:'meat',meat:'crumbled'});
+      msg('解体に失敗して肉がくずれてしまった…(解体包丁があれば確実だ)','m-warn');
+    }
+  }
+}
+
+//==================== インベントリUI ====================
+const invEl=document.getElementById('inv');
+function openInv(){ if(!G.p.inv.length){msg('何も持っていない。','m-dim');return;}
+  ui.mode='inv'; ui.invIdx=0; renderInv(); }
+function closeInv(){ ui.mode='play'; invEl.classList.add('hidden'); }
+function renderInv(){
+  const p=G.p;
+  const rows=p.inv.map((it,i)=>{
+    const eq=isEquipped(it)?' <span style="color:var(--good)">[装備中]</span>':'';
+    return `<li class="${i===ui.invIdx?'sel':''}">${iconOf(it)} ${nameOf(it)}${eq}</li>`;
+  }).join('');
+  const cur=p.inv[ui.invIdx];
+  let actHtml='';
+  if(ui.mode==='act'){
+    actHtml=`<div id="actmenu" style="right:24px;top:${60+ui.invIdx*23}px"><ul>`+
+      ui.actions.map((a,i)=>`<li class="${i===ui.actIdx?'sel':''}">${a}</li>`).join('')+'</ul></div>';
+  }
+  invEl.innerHTML=`<div class="panelbox" style="position:relative">
+    <h3>持ち物 (${p.inv.length}/${INV_MAX})</h3>
+    <ul>${rows}</ul>
+    <div class="desc">${cur?descOf(cur):''}</div>
+    <div class="hint">↑↓:選択 / Enter:使う / Esc:閉じる</div>
+    ${actHtml}</div>`;
+  invEl.classList.remove('hidden');
+}
+function invKey(k){
+  const p=G.p;
+  if(ui.mode==='inv'){
+    if(k==='ArrowUp'||k==='k'){ ui.invIdx=(ui.invIdx+p.inv.length-1)%p.inv.length; renderInv(); }
+    else if(k==='ArrowDown'||k==='j'){ ui.invIdx=(ui.invIdx+1)%p.inv.length; renderInv(); }
+    else if(k==='Enter'){ ui.mode='act'; ui.actIdx=0; ui.actions=actionsFor(p.inv[ui.invIdx]); renderInv(); }
+    else if(k==='Escape'||k==='i'){ closeInv(); }
+  }else if(ui.mode==='act'){
+    if(k==='ArrowUp'||k==='k'){ ui.actIdx=(ui.actIdx+ui.actions.length-1)%ui.actions.length; renderInv(); }
+    else if(k==='ArrowDown'||k==='j'){ ui.actIdx=(ui.actIdx+1)%ui.actions.length; renderInv(); }
+    else if(k==='Escape'){ ui.mode='inv'; renderInv(); }
+    else if(k==='Enter'){
+      const item=p.inv[ui.invIdx];
+      const ok=doAction(item,ui.actions[ui.actIdx]);
+      closeInv();
+      ui.invIdx=0;
+      if(ok!==false){ endTurn(); }
+      updateStatus(); render();
+    }
+  }
+}
+
+//==================== ヘルプ・ゲームオーバー ====================
+const helpEl=document.getElementById('help');
+function toggleHelp(){
+  if(ui.mode==='help'){ helpEl.classList.add('hidden'); ui.mode='play'; return; }
+  ui.mode='help';
+  helpEl.innerHTML=`<div class="panelbox" style="max-width:640px">
+  <h3>📖 遊び方</h3>
+  <div class="help2">
+  <p><b>目的</b><br>地下15階の秘宝「黄金のシシ肉」を目指して潜る。HPか満腹度が尽きたら終わり。</p>
+  <p><b>🍖 解体システム(このゲームの特色)</b><br>
+  倒した敵は死骸💀を落とす。拾って持ち物[i]から「解体する」と肉になる。
+  死骸は約60ターンで腐るので早めに解体しよう。解体した肉は干し肉になるので腐らない。
+  🔪解体包丁を持っていれば必ず成功し、肉が2つ取れる。素手だと40%で失敗する。</p>
+  <p><b>肉の効果</b><br>
+  スライム=HP回復 / バット=回避UP / ヘビ=毒消し / オーク=攻撃UP / ゴーレム=防御UP / ドラゴン=全快&攻防UP。
+  強い敵ほど満腹度もたくさん回復する。パンはめったに落ちていない。<b>肉こそが命綱だ。</b></p>
+  <p><b>操作</b><br>
+  移動: 矢印キー / hjkl(斜め: y u b n)<br>
+  待機: . か Space(HPは自然回復する)<br>
+  持ち物: i / 階段を降りる: Enter<br>
+  拾う: 上を歩けば自動で拾う</p>
+  <p><b>コツ</b><br>
+  満腹度は3ターンに1%減る。空腹(0%)になるとHPが減り続ける。
+  毒状態では自然回復が止まる。ヘビの肉か毒消し草で治そう。</p>
+  </div>
+  <div class="hint">Esc / ? で閉じる</div></div>`;
+  helpEl.classList.remove('hidden');
+}
+function gameOver(cause){
+  G.over=true;
+  msg(cause,'m-bad');
+  showBig(`<h2 class="lose">力尽きた…</h2>
+    <p>${cause}</p>
+    <p>地下${G.floor}階 / レベル${G.p.lv} / ${G.turn}ターン</p>
+    <p style="margin-top:10px;color:var(--dim)">[R] でもう一度挑戦</p>`);
+}
+function winGame(){
+  G.over=true; G.won=true;
+  showBig(`<h2 class="win">🏆 ダンジョン制覇!</h2>
+    <p>秘宝「黄金のシシ肉🍖」を手に入れ、地上へ生還した!</p>
+    <p>レベル${G.p.lv} / ${G.turn}ターン</p>
+    <p style="margin-top:10px;color:var(--dim)">[R] でもう一度挑戦</p>`);
+}
+function showBig(html){
+  const el=document.getElementById('bigmsg');
+  el.innerHTML=`<div class="panelbox">${html}</div>`;
+  el.classList.remove('hidden');
+}
+
+//==================== 入力 ====================
+window.addEventListener('keydown',ev=>{
+  const k=ev.key;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(k)) ev.preventDefault();
+  if(ui.mode==='start'){ startGame(); return; }
+  if(G.over){ if(k==='r'||k==='R'){ document.getElementById('bigmsg').classList.add('hidden'); ui.mode='play'; newGame(); } return; }
+  if(ui.mode==='help'){ if(k==='Escape'||k==='?') toggleHelp(); return; }
+  if(ui.mode==='inv'||ui.mode==='act'){ invKey(k); return; }
+  switch(k){
+    case 'ArrowUp': case 'k': tryMove(0,-1); break;
+    case 'ArrowDown': case 'j': tryMove(0,1); break;
+    case 'ArrowLeft': case 'h': tryMove(-1,0); break;
+    case 'ArrowRight': case 'l': tryMove(1,0); break;
+    case 'y': tryMove(-1,-1); break;
+    case 'u': tryMove(1,-1); break;
+    case 'b': tryMove(-1,1); break;
+    case 'n': tryMove(1,1); break;
+    case '.': case ' ': endTurn(); break;
+    case 'i': openInv(); break;
+    case 'g': { const gi=itemAt(G.p.x,G.p.y); if(gi) pickupGround(gi); else msg('足元には何もない。','m-dim'); updateStatus(); } break;
+    case 'Enter': descend(); break;
+    case '?': toggleHelp(); break;
+  }
+});
+document.getElementById('start').addEventListener('click',startGame);
+function startGame(){
+  if(ui.mode!=='start') return;
+  document.getElementById('start').classList.add('hidden');
+  ui.mode='play';
+  newGame();
+}
+// 初期描画用にゲームを裏で用意(スタート画面の背後)
+newGame(); ui.mode='start';
+</script>
+</body>
+</html>
